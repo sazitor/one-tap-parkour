@@ -1,0 +1,5 @@
+// Talks to the shared ranking. Everything still works without it.
+import {ONLINE} from './config.js';
+export function createOnline(mem){const on=/^https?:\/\//.test(ONLINE.url)&&!!ONLINE.key&&!ONLINE.key.startsWith('sb_secret_');let dev=mem.get('dev');if(on&&!/^[0-9a-f-]{36}$/.test(dev||'')){dev=crypto.randomUUID?.()||'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));mem.set('dev',dev)}
+const rpc=async(f,a)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);try{const r=await fetch(ONLINE.url.replace(/\/+$/,'')+'/rest/v1/rpc/'+f,{method:'POST',headers:{apikey:ONLINE.key,'content-type':'application/json'},body:JSON.stringify(a),signal:c.signal});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).message||r.status);return await r.json()}finally{clearTimeout(t)}};
+return{on,start:b=>on?rpc('pk_start',{p_board:b,p_device:dev}).catch(()=>null):null,submit:(run,n,s,d,k)=>rpc('pk_submit',{p_run:run,p_device:dev,p_name:n,p_score:s,p_dist:d,p_rank:k}),top:b=>rpc('pk_top',{p_board:b,p_device:dev})}}
