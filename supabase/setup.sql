@@ -23,9 +23,12 @@ create index if not exists runs_dev on game.runs(device, started_at);
 
 -- 遊び方ごとの上限。ありえない点数と、早すぎるゴールを断ります。
 create table if not exists game.boards(board text primary key, endless boolean not null, max_score int not null, min_sec int not null);
-insert into game.boards values
-  ('0',false,8000,28),('0a',false,8000,28),('1',false,21000,55),('1a',false,21000,55),
-  ('0e',true,0,3),('0ae',true,0,3),('1e',true,0,3),('1ae',true,0,3)
+-- 名前の意味：曲(0,1)・a=スワイプあり・e=エンドレス・h=ハード（点数1.5倍）・k=PC
+insert into game.boards
+  select o.s || a.v || e.v || h.v || k.v, e.v = 'e',
+         case when e.v = 'e' then 0 else (o.m * case when h.v = 'h' then 1.5 else 1 end)::int end,
+         case when e.v = 'e' then 3 else o.sec end
+  from (values('0', 8000, 28), ('1', 21000, 55)) o(s, m, sec), (values(''), ('a')) a(v), (values(''), ('e')) e(v), (values(''), ('h')) h(v), (values(''), ('k')) k(v)
 on conflict(board) do update set endless=excluded.endless,max_score=excluded.max_score,min_sec=excluded.min_sec;
 
 -- 名前に使えない言葉。足したい時は insert into game.ng values('言葉'); を実行します。
@@ -74,7 +77,7 @@ begin
   v_sec := extract(epoch from now() - r.started_at) + 6;      -- 通信の遅れの分だけ余裕を見る
   if p_score is null or p_score < 1 or v_sec < b.min_sec then return json_build_object('error', 'score'); end if;
   if b.endless then
-    if p_dist is null or p_dist < 0 or p_score > 3000 + 1100 * v_sec or p_dist > 60 + 20 * v_sec then return json_build_object('error', 'score'); end if;
+    if p_dist is null or p_dist < 0 or p_score > (3000 + 1100 * v_sec) * (case when position('h' in r.board) > 0 then 1.5 else 1 end) or p_dist > 60 + 20 * v_sec then return json_build_object('error', 'score'); end if;
     v_detail := p_dist || ' m';
   else
     if p_score > b.max_score or p_rank is null or p_rank not in ('SS','S','A','B','C') then return json_build_object('error', 'score'); end if;
